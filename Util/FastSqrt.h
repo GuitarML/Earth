@@ -1,49 +1,31 @@
 #pragma once
 
-#include <bit>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 
 // https://en.wikipedia.org/wiki/Fast_inverse_square_root
-static constexpr float fastInvSqrt(float number) noexcept
+static inline float fastInvSqrt(float number) noexcept
 {
-    //static_assert(std::numeric_limits<float>::is_iec559);
-    //float const y = std::bit_cast<float>(
-    //        0x5F1FFFF9 - (std::bit_cast<std::uint32_t>(x) >> 1));
-    //return y * (0.703952253f * (2.38924456f - (x * y * y)));
+    static_assert(sizeof(float) == sizeof(std::uint32_t));
+    static_assert(std::numeric_limits<float>::is_iec559);
 
+    // Treat vanishing energy as silence. With flush-to-zero, tiny squares sum
+    // to zero while the signal itself is nonzero, so the Newton correction
+    // vanishes and the phase estimate can overshoot its +/-0.5 bound.
+    if (number < 2.f * std::numeric_limits<float>::min())
+        return 0.f;
 
-    // Trouble using bit_cast, not a member of std error even when defining c++20 in makefile, using this found at:
-    //  https://www.geeksforgeeks.org/fast-inverse-square-root/
-    // function to find the inverse square root 
-
-    const float threehalfs = 1.5F; 
- 
-    float x2 = number * 0.5F; 
-    float y = number; 
-  
-    // evil floating point bit level hacking 
-    long i = * ( long * ) &y; 
-  
-    // value is pre-assumed 
-    i = 0x5f3759df - ( i >> 1 ); 
-    y = * ( float * ) &i; 
-  
-    // 1st iteration 
-    y = y * ( threehalfs - ( x2 * y * y ) ); 
-  
-    // 2nd iteration, this can be removed 
-    // y = y * ( threehalfs - ( x2 * y * y ) ); 
- 
-    return y; 
- 
-    //return 1.0/sqrt(x); // work around for compile error using bit_cast
+    // Fixed-width and alias-safe, including on hosts where long is 64 bits.
+    std::uint32_t bits;
+    std::memcpy(&bits, &number, sizeof bits);
+    bits = 0x5f3759dfu - (bits >> 1);
+    float y;
+    std::memcpy(&y, &bits, sizeof y);
+    return y * (1.5f - (0.5f * number * y * y));
 }
 
-
-
-
-static constexpr float fastSqrt(float x)
+static inline float fastSqrt(float x) noexcept
 {
     return fastInvSqrt(x) * x;
 }
